@@ -18,25 +18,29 @@ XOS is a fast, intelligent desktop OS by Daxator. It is built on [Bazzite](https
 3. **Upload the XOS files** (Claude pushes them for you). GitHub starts building straight away: watch the **Actions** tab for a green tick on "Build container image" (about 20–40 minutes).
 4. **Check it's public:** on your GitHub profile open **Packages → xos → Package settings** and make sure visibility is **Public**. The installer downloads XOS from there.
 
-## Make the installer (ISO)
+## Install XOS (works today)
 
-1. Actions tab → **Build disk images** → **Run workflow** → platform `amd64` → **Run workflow**.
-2. When it's green (30–60 minutes), open the run, scroll to **Artifacts**, and download the `anaconda-iso` one. Unzip it to get the `.iso` file.
+The ISO builder in this template is broken upstream for Bazzite-based images, so XOS installs in two steps: install stock Bazzite, then switch it to XOS. A proper XOS ISO comes later.
 
-## Try XOS safely in VirtualBox
+1. Download Bazzite from [bazzite.gg](https://bazzite.gg/) (Desktop, KDE). Pick the NVIDIA version only if the PC has an NVIDIA card.
+2. Install it (in VirtualBox or on the PC), log in, open **Konsole** and run:
+   ```
+   sudo bootc switch ghcr.io/danipaa/xos:latest
+   ```
+   Wait until it finishes (10-20 minutes), then run `systemctl reboot`.
+3. After the reboot: System Settings → Colors & Themes → Global Theme → **XOS** → tick **Use desktop layout from theme** → Apply. That switches on the top bar, dock and wallpaper for your user.
 
-1. Install [VirtualBox](https://www.virtualbox.org/) and click **New**. Type: Linux, Version: Fedora (64-bit).
-2. Memory 8 GB or more, 4 CPUs, disk 80 GB.
-3. Settings → System → tick **Enable EFI** (XOS won't boot without it). Settings → Display → video memory to the max.
-4. Attach the `.iso` under Storage, start the VM, run the installer, then reboot.
+### VirtualBox settings
 
-A VM has no real graphics card, so blur, animations and games run slower there. Real hardware shows the true XOS feel.
+New VM, Type Linux, Version Fedora (64-bit), 8 GB+ RAM, 4 CPUs, 80 GB disk. Settings → System → tick **Enable EFI**. Settings → Display → video memory to the max. A VM has no real graphics card, so blur, animations and games run slower there.
 
-## Installing on real hardware
+### Real hardware
 
-Use the same `.iso` written to a USB stick with [Fedora Media Writer](https://fedoraproject.org/workstation/download) or Rufus (GPT + UEFI). **If your PC has an NVIDIA graphics card**, first change the `FROM` line in `Containerfile` to `ghcr.io/ublue-os/bazzite-nvidia-open:stable` and let GitHub rebuild.
+Write the Bazzite ISO to a USB stick with Fedora Media Writer or Rufus, install, then do step 2-3 above. **If the PC has an NVIDIA card**, first change the `FROM` line in `Containerfile` to `ghcr.io/ublue-os/bazzite-nvidia-open:stable` and let GitHub rebuild.
 
 ## Already on Bazzite or another Fedora Atomic system?
+
+Same command as step 2:
 
 ```
 sudo bootc switch ghcr.io/danipaa/xos:latest
