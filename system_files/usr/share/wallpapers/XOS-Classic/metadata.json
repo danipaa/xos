@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Daxator Studios" }],
+        "Id": "XOS-Classic",
+        "License": "CC-BY-SA-4.0",
+        "Name": "XOS Classic"
+    }
+}

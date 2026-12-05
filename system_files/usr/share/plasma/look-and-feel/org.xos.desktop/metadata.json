@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "Daxator Studios" }],
+        "Description": "The XOS desktop: top bar, floating dock, dark glass and vibrant accents",
+        "Id": "org.xos.desktop",
+        "License": "GPL-2.0+",
+        "Name": "XOS",
+        "Version": "0.1"
+    },
+    "X-Plasma-MainScript": "defaults"
+}

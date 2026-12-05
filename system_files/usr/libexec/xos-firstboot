@@ -1,0 +1,7 @@
+#!/bin/bash
+# Runs once, the first time XOS is online. Retries every 2 minutes until it works.
+set -euo pipefail
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system -y --noninteractive flathub org.blender.Blender
+mkdir -p /var/lib/xos
+touch /var/lib/xos/firstboot-done

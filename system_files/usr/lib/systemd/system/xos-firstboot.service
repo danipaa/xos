@@ -1,0 +1,14 @@
+[Unit]
+Description=XOS first boot setup (installs Blender)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/xos/firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/xos-firstboot
+Restart=on-failure
+RestartSec=120
+
+[Install]
+WantedBy=multi-user.target
