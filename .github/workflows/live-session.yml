@@ -1,0 +1,104 @@
+---
+# Runs XOS live on GitHub's servers and streams the desktop to a browser (noVNC).
+# The link and password are encrypted with .github/live-session.pub.pem before being
+# saved, so they never appear in the public logs.
+name: XOS live browser session
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of the 'Build XOS installer (ISO)' run to boot"
+        required: true
+        default: "47613346589"
+      minutes:
+        description: "How long the session stays up (max 300)"
+        required: true
+        default: "60"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: live-session
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@v9
+        with:
+          remove-codeql: true
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM and install QEMU + noVNC
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf socat novnc websockify
+          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: XOS-installer-amd64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: iso
+
+      - name: Start XOS
+        run: |
+          ISO=$(ls iso/*.iso | head -1)
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
+          qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 10G \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=/tmp/vars.fd \
+            -cdrom "$ISO" -device virtio-vga -usb -device usb-tablet \
+            -nic user,model=virtio-net-pci \
+            -display none -vnc 127.0.0.1:0,password=on \
+            -monitor unix:/tmp/mon.sock,server,nowait -daemonize
+          PW=$(tr -dc 'a-km-np-z2-9' </dev/urandom | head -c 8)
+          echo "::add-mask::$PW"
+          sleep 2
+          echo "set_password vnc $PW" | socat - UNIX-CONNECT:/tmp/mon.sock > /dev/null
+          echo "$PW" > /tmp/pw
+
+      - name: Open the browser link
+        run: |
+          websockify -D --web /usr/share/novnc 6080 127.0.0.1:5900
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 > /tmp/cf.log 2>&1 &
+          for i in $(seq 1 60); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -1)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          [ -n "$URL" ] || { echo "::error::Tunnel did not start"; exit 1; }
+          echo "::add-mask::$URL"
+          ENDS=$(date -u -d "+${{ inputs.minutes }} minutes" +%H:%MZ)
+          printf '%s/vnc.html?autoconnect=1&resize=scale\n%s\n%s\n' "$URL" "$(cat /tmp/pw)" "$ENDS" \
+            | openssl pkeyutl -encrypt -pubin -inkey .github/live-session.pub.pem \
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0 > /tmp/session.enc
+          mkdir -p /tmp/out && cp /tmp/session.enc /tmp/out/session.enc
+          cd /tmp/out
+          git init -q -b live-session
+          git config user.name "XOS live session"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "Encrypted session details for run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" live-session
+          echo "Session is up. Details saved (encrypted) to the live-session branch."
+
+      - name: Keep the session running
+        run: |
+          MIN=${{ inputs.minutes }}
+          [ "$MIN" -gt 300 ] && MIN=300
+          echo "XOS stays up for $MIN minutes."
+          sleep $((MIN * 60))
