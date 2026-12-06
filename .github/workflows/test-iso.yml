@@ -1,0 +1,78 @@
+---
+# Boots an XOS ISO in a virtual machine on GitHub's servers and saves screenshots
+# to the "test-screens" branch (and as a download). No reboot needed on your PC.
+name: Test XOS installer (boot screenshots)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of the 'Build XOS installer (ISO)' run to test"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  boot-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@v9
+        with:
+          remove-codeql: true
+
+      - name: Enable KVM and install QEMU
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf socat imagemagick
+          ls -l /dev/kvm
+
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: XOS-installer-amd64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: iso
+
+      - name: Boot XOS and take screenshots
+        run: |
+          ISO=$(ls iso/*.iso | head -1)
+          echo "Booting $ISO"
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
+          qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 8G \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=/tmp/vars.fd \
+            -cdrom "$ISO" -device virtio-vga -display none \
+            -monitor unix:/tmp/mon.sock,server,nowait \
+            -serial file:serial.log -daemonize
+          mkdir -p shots
+          for i in $(seq -w 1 16); do
+            sleep 30
+            echo "screendump /tmp/s.ppm" | socat - UNIX-CONNECT:/tmp/mon.sock > /dev/null
+            sleep 2
+            convert /tmp/s.ppm "shots/${i}-$((10#$i * 30))s.png" && echo "shot $i"
+          done
+          echo "quit" | socat - UNIX-CONNECT:/tmp/mon.sock || true
+          tail -50 serial.log > shots/serial-tail.txt || true
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: XOS-boot-screenshots
+          path: shots/
+
+      - name: Save screenshots to the test-screens branch
+        run: |
+          cd shots
+          git init -q -b test-screens
+          git config user.name "XOS boot test"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Boot screenshots for ISO run ${{ inputs.run_id }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" test-screens
