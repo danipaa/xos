@@ -62,7 +62,7 @@ jobs:
           tail -50 serial.log > shots/serial-tail.txt || true
 
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: XOS-boot-screenshots
           path: shots/
